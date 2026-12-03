@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>InvestaID — Platform Pemantauan & Simulasi Investasi Saham</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js via CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Font Plus Jakarta Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #FFFFFF;
+      color: #0F172A;
+    }
+    .card-clean {
+      background-color: #FFFFFF;
+      border: 1px solid #E9D5FF;
+      box-shadow: 0 4px 20px -4px rgba(107, 33, 168, 0.06);
+    }
+    .tab-active {
+      background-color: #6B21A8;
+      color: #FFFFFF;
+    }
+    .tab-inactive {
+      background-color: #FAF5FF;
+      color: #581C87;
+      border: 1px solid #E9D5FF;
+    }
+    .stock-row-active {
+      background-color: #FAF5FF;
+      border-left: 4px solid #6B21A8;
+    }
+    /* Custom scrollbar putih & ungu lembut */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #FAF5FF; }
+    ::-webkit-scrollbar-thumb { background: #D8B4FE; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #A855F7; }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-white text-slate-900">
+
+  <!-- Toast Notification Container (Pengganti alert()) -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Navbar -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-purple-100">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-auto min-h-[4rem] py-2.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-purple-700 text-white flex items-center justify-center font-extrabold text-lg shadow-sm shrink-0">
+          IV
+        </div>
+        <div>
+          <h1 class="font-extrabold text-lg tracking-tight text-slate-900 leading-none">InvestaID</h1>
+          <p class="text-xs text-purple-700 font-medium mt-0.5">Pantau Kurva & Simulasi Saham</p>
+        </div>
+      </div>
+
+      <!-- Timeframe Selector -->
+      <div class="flex items-center gap-1 bg-purple-50 p-1 rounded-xl border border-purple-100">
+        <button type="button" onclick="setTimeframe('1H')" id="tf-1H" class="tf-btn px-3 py-1.5 rounded-lg text-xs font-bold transition tab-active">1H</button>
+        <button type="button" onclick="setTimeframe('1M')" id="tf-1M" class="tf-btn px-3 py-1.5 rounded-lg text-xs font-bold transition text-purple-800 hover:bg-purple-100">1M</button>
+        <button type="button" onclick="setTimeframe('3M')" id="tf-3M" class="tf-btn px-3 py-1.5 rounded-lg text-xs font-bold transition text-purple-800 hover:bg-purple-100">3M</button>
+        <button type="button" onclick="setTimeframe('1Y')" id="tf-1Y" class="tf-btn px-3 py-1.5 rounded-lg text-xs font-bold transition text-purple-800 hover:bg-purple-100">1Y</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Market Summary Cards -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div onclick="setFilter('UP')" class="card-clean rounded-2xl p-4 cursor-pointer hover:border-purple-400 transition">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Saham Menguat (Naik)</p>
+        <div class="mt-2 flex items-baseline justify-between">
+          <span id="stat-up-count" class="text-2xl font-extrabold text-emerald-600">0 Emiten</span>
+          <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">▲ Bullish</span>
+        </div>
+      </div>
+
+      <div onclick="setFilter('DOWN')" class="card-clean rounded-2xl p-4 cursor-pointer hover:border-purple-400 transition">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Saham Melemah (Turun)</p>
+        <div class="mt-2 flex items-baseline justify-between">
+          <span id="stat-down-count" class="text-2xl font-extrabold text-rose-600">0 Emiten</span>
+          <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200">▼ Koreksi</span>
+        </div>
+      </div>
+
+      <div class="card-clean rounded-2xl p-4">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Top Gainer (<span class="tf-label">1H</span>)</p>
+        <div class="mt-2 flex items-baseline justify-between">
+          <span id="stat-top-gainer" class="text-xl font-extrabold text-slate-900">-</span>
+          <span id="stat-top-gainer-pct" class="text-sm font-bold text-emerald-600">+0.00%</span>
+        </div>
+      </div>
+
+      <div class="card-clean rounded-2xl p-4">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Top Loser (<span class="tf-label">1H</span>)</p>
+        <div class="mt-2 flex items-baseline justify-between">
+          <span id="stat-top-loser" class="text-xl font-extrabold text-slate-900">-</span>
+          <span id="stat-top-loser-pct" class="text-sm font-bold text-rose-600">-0.00%</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Dashboard Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+      <!-- Left Column: Stock List & Filter (5 cols) -->
+      <div class="lg:col-span-5 space-y-4">
+        <div class="card-clean rounded-2xl p-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <h2 class="text-base font-extrabold text-slate-900">Daftar Saham & Entitas</h2>
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="setFilter('ALL')" id="flt-ALL" class="flt-btn px-2.5 py-1 rounded-lg text-xs font-bold tab-active">Semua</button>
+              <button type="button" onclick="setFilter('UP')" id="flt-UP" class="flt-btn px-2.5 py-1 rounded-lg text-xs font-bold tab-inactive">Naik ▲</button>
+              <button type="button" onclick="setFilter('DOWN')" id="flt-DOWN" class="flt-btn px-2.5 py-1 rounded-lg text-xs font-bold tab-inactive">Turun ▼</button>
+            </div>
+          </div>
+
+          <!-- Search Input -->
+          <div class="mb-4 relative">
+            <input
+              type="text"
+              id="search-input"
+              oninput="renderStockList()"
+              placeholder="Cari kode atau nama (misal: BBCA, BRI, Telkom, Pertamina, Bulog)..."
+              class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-purple-200 bg-purple-50/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-purple-600 text-slate-900 placeholder-slate-400"
+            />
+          </div>
+
+          <!-- Stock List Container -->
+          <div id="stock-list" class="divide-y divide-purple-100 max-h-[540px] overflow-y-auto pr-1">
+            <!-- Rendered by JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column: Curve Chart, Comparison & Calculator (7 cols) -->
+      <div class="lg:col-span-7 space-y-6">
+
+        <!-- Selected Stock Detail & Curve Chart -->
+        <div class="card-clean rounded-2xl p-5">
+          <div class="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-purple-100">
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <span id="detail-ticker" class="text-2xl font-extrabold text-purple-900">BBCA</span>
+                <span id="detail-badge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800">Perbankan</span>
+              </div>
+              <p id="detail-name" class="text-sm font-medium text-slate-600 mt-0.5">PT Bank Central Asia Tbk</p>
+            </div>
+            <div class="text-right">
+              <p id="detail-price" class="text-2xl font-extrabold text-slate-900">Rp 10.250</p>
+              <p id="detail-change" class="text-sm font-bold text-emerald-600 mt-0.5">+Rp 175 (+1.74%)</p>
+            </div>
+          </div>
+
+          <!-- Line Curve Canvas -->
+          <div class="mt-4 h-64 w-full">
+            <canvas id="priceCurveChart"></canvas>
+          </div>
+
+          <!-- Key Metrics Strip -->
+          <div class="mt-4 pt-4 border-t border-purple-100 grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+            <div class="bg-purple-50/60 rounded-xl p-2.5">
+              <p class="text-[11px] font-semibold text-slate-500">Harga Pembukaan</p>
+              <p id="metric-open" class="text-sm font-extrabold text-slate-900 mt-0.5">Rp 10.075</p>
+            </div>
+            <div class="bg-purple-50/60 rounded-xl p-2.5">
+              <p class="text-[11px] font-semibold text-slate-500">Tertinggi (<span class="tf-label">1H</span>)</p>
+              <p id="metric-high" class="text-sm font-extrabold text-emerald-700 mt-0.5">Rp 10.300</p>
+            </div>
+            <div class="bg-purple-50/60 rounded-xl p-2.5">
+              <p class="text-[11px] font-semibold text-slate-500">Terendah (<span class="tf-label">1H</span>)</p>
+              <p id="metric-low" class="text-sm font-extrabold text-rose-700 mt-0.5">Rp 10.050</p>
+            </div>
+            <div class="bg-purple-50/60 rounded-xl p-2.5">
+              <p class="text-[11px] font-semibold text-slate-500">Est. Dividend Yield</p>
+              <p id="metric-div" class="text-sm font-extrabold text-purple-800 mt-0.5">2.85%</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bar Comparison Chart: Naik vs Turun -->
+        <div class="card-clean rounded-2xl p-5">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="text-base font-extrabold text-slate-900">Kurva Perbandingan Persentase Naik & Turun</h3>
+              <p class="text-xs text-slate-500">Performa seluruh daftar emiten pada rentang <span class="tf-label font-bold text-purple-700">1H</span></p>
+            </div>
+          </div>
+          <div class="h-52 w-full">
+            <canvas id="comparisonBarChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Investment Lot & Profit Simulator -->
+        <div class="card-clean rounded-2xl p-5">
+          <h3 class="text-base font-extrabold text-slate-900">Kalkulator Simulasi Beli Saham (1 Lot = 100 Lembar)</h3>
+          <p class="text-xs text-slate-500 mb-4">Hitung kebutuhan modal dan potensi keuntungan untuk saham <span id="calc-ticker-label" class="font-bold text-purple-800">BBCA</span></p>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="input-lots" class="block text-xs font-bold text-slate-700 mb-1">Jumlah Lot Pembelian</label>
+              <input
+                type="number"
+                id="input-lots"
+                min="1"
+                value="10"
+                oninput="updateCalculator()"
+                class="w-full px-3.5 py-2 text-sm font-bold rounded-xl border border-purple-200 focus:outline-none focus:ring-2 focus:ring-purple-600"
+              />
+            </div>
+            <div>
+              <label for="input-target-pct" class="block text-xs font-bold text-slate-700 mb-1">Target Kenaikan Harga (%)</label>
+              <input
+                type="number"
+                id="input-target-pct"
+                step="0.5"
+                value="12"
+                oninput="updateCalculator()"
+                class="w-full px-3.5 py-2 text-sm font-bold rounded-xl border border-purple-200 focus:outline-none focus:ring-2 focus:ring-purple-600"
+              />
+            </div>
+          </div>
+
+          <div class="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3 bg-purple-50/70 p-4 rounded-xl border border-purple-100">
+            <div>
+              <p class="text-xs text-slate-500 font-medium">Total Modal Investasi</p>
+              <p id="calc-capital" class="text-base font-extrabold text-slate-900 mt-0.5">Rp 10.250.000</p>
+            </div>
+            <div>
+              <p class="text-xs text-slate-500 font-medium">Potensi Capital Gain</p>
+              <p id="calc-gain" class="text-base font-extrabold text-emerald-600 mt-0.5">+Rp 1.230.000</p>
+            </div>
+            <div>
+              <p class="text-xs text-slate-500 font-medium">Est. Dividen / Tahun</p>
+              <p id="calc-dividend" class="text-base font-extrabold text-purple-800 mt-0.5">Rp 292.125</p>
+            </div>
+          </div>
+
+          <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <button
+              type="button"
+              onclick="addToWatchlist()"
+              class="px-4 py-2.5 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold transition shadow-sm"
+            >
+              + Simpan ke Watchlist Simulasi
+            </button>
+            <span class="text-[11px] text-slate-500">*Catatan: Data harga & entitas simulasi bersifat edukatif, bukan saran investasi.</span>
+          </div>
+
+          <!-- Saved Watchlist -->
+          <div id="watchlist-section" class="mt-5 pt-4 border-t border-purple-100 hidden">
+            <div class="flex items-center justify-between mb-2">
+              <h4 class="text-xs font-extrabold uppercase tracking-wider text-purple-900">Portofolio / Watchlist Tersimpan</h4>
+              <button type="button" onclick="clearWatchlist()" class="text-xs font-semibold text-rose-600 hover:underline">Hapus Semua</button>
+            </div>
+            <div id="watchlist-items" class="space-y-2"></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="bg-white border-t border-purple-100 mt-10 py-5">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <p class="font-semibold text-purple-900">InvestaID — Platform Pemantauan & Simulasi Investasi Saham</p>
+      <p>Disclaimer: Ilustrasi edukatif; bukan rekomendasi atau nasihat keuangan resmi.</p>
+    </div>
+  </footer>
+
+  <script>
+    // Dataset Saham BEI & Entitas Simulasi BUMN/Pangan
+    const stocksData = [
+      {
+        ticker: "BBCA",
+        name: "PT Bank Central Asia Tbk",
+        sector: "Perbankan",
+        price: 10250,
+        divYield: 2.85,
+        isSim: false,
+        history: {
+          "1H": { labels: ["09:00", "10:00", "11:00", "13:30", "14:30", "15:30", "16:00"], data: [10075, 10100, 10150, 10125, 10200, 10225, 10250] },
+          "1M": { labels: ["Mg 1", "Mg 2", "Mg 3", "Mg 4"], data: [9850, 9975, 10100, 10250] },
+          "3M": { labels: ["Bulan 1", "Bulan 2", "Bulan 3"], data: [9500, 9900, 10250] },
+          "1Y": { labels: ["Q1", "Q2", "Q3", "Q4"], data: [8900, 9400, 9850, 10250] }
+        }
+      },
+      {
+        ticker: "BBRI",
+        name: "PT Bank Rakyat Indonesia (Persero) Tbk",
+        sector: "Perbankan BUMN",
+        price: 4680,
+        divYield: 6.40,
+        isSim: false,
+        history: {
+          "1H": { labels: ["09:00", "10:00", "11:00", "13:30", "14:30", "15:30", "16:00"], data: [4790, 4760, 4740, 4710, 4700, 4690, 4680] },
+          "1M": { labels: ["Mg 1", "Mg 2", "Mg 3", "Mg 4"], data: [4920, 4850, 4750, 4680] },
+          "3M": { labels: ["Bulan 1", "Bulan 2", "Bulan 3"], data: [5100, 4890, 4680] },
+          "1Y": { labels: ["Q1", "Q2", "Q3", "Q4"], data: [5450, 5150, 4900, 4680] }
+        }
+      },
+      {
+        ticker: "BMRI",
+        name: "PT Bank Mandiri (Persero) Tbk",
+        sector: "Perbankan BUMN",
+        price: 6850,
+        divYield: 5.15,
+        isSim: false,
+        history: {
+          "1H": { labels: ["09:00", "10:00", "11:00", "13:30", "14:30", "15:30", "16:00"], data: [6700, 6725, 6775, 6800, 6825, 6825, 6850] },
+          "1M": { labels: ["Mg 1", "Mg 2", "Mg 3", "Mg 4"], data: [6500, 6625, 6750, 6850] },
+          "3M": { labels: ["Bulan 1", "Bulan 2", "Bulan 3"], data: [6200, 6550, 6850] },
+          "1Y": { labels: ["Q1", "Q2", "Q3", "Q4"], data: [5900, 6300, 6600, 6850] }
+        }
+      },
+      {
+        ticker: "BBNI",
+        name: "PT Bank Negara Indonesia (Persero) Tbk",
+        sector: "Perbankan BUMN",
+        price: 5125,
+        divYield: 5.45,
+        isSim: false,
+        history: {
+          "1H": { labels: ["09:00", "10:00", "11:00", "13:30", "14:30", "15:30", "16:00"], data: [5050, 5075, 5075, 5100, 5100, 5125, 5125] },
+          "1M": { labels: ["Mg 1", "Mg 2", "Mg 3", "Mg 4"], data: [4950, 5000, 5075, 5125] },
+          "3M": { labels: ["Bulan 1", "Bulan 2", "Bulan 3"], data: [4800, 4975, 5125] },
+          "1Y": { labels: ["Q1", "Q2", "Q3", "Q4"], data: [4650, 4850, 5000, 5125] }
+        }
+      },
+      {
+        ticker: "TLKM",
+        name: "PT Telkom Indonesia (Persero) Tbk",
+        sector: "Telekomunikasi",
+        price: 2890,
+        divYield: 6.10,
+        isSim: false,
+        history: {
+          "1H": { labels: ["09:00", "10:00", "11:00", "13:30", "14:30", "15:30", "16:00"], data: [2960, 2940, 2930, 2910, 2900, 2890, 2890] },
+          "1M": { labels: ["Mg 1", "Mg 2", "Mg 3", "Mg 4"], data: [3050, 2990, 2940, 2890] },
+          "3M": { labels: ["Bulan 1", "Bulan 2", "Bulan 3"], data: [3200, 3040, 2890] },
+          "1Y": { labels: ["Q1", "Q2", "Q3", "Q4"], data: [3550, 3300, 3080, 2890] }
+        }
+      },
+      {
+        ticker: "ASII",
+        name: "PT Astra International Tbk",
+        sector: "Otomotif & Konglomerasi",
+        price: 5175,
+        divYield: 7.20,
+        isSim: false,
+        history: {
+          "1H": { labels: ["09:00", "10:00", "11:00", "13:30", "14:30", "15:30", "16:00"], data: [5100, 5125, 5125, 5150, 5150, 5175, 5175] },
+          "1M": { labels: ["Mg 1", "Mg 2", "Mg 3", "Mg 4"], data: [4980, 5050, 5125, 5175] },
+          "3M": { labels: ["Bulan 1", "Bulan 2", "Bulan 3"], data: [4850, 5025, 5175] },
+          "1Y": { labels: ["Q1", "Q2", "Q3", "Q4"], data: [4700, 4900, 5050, 5175] }
+        }
+      },
+      {
+        ticker: "PRTM-SIM",
+        name: "PT Pertamina (Persero) — Indeks Simulasi Energi",
+        sector: "Energi & Migas (Simulasi)",
+        price: 7450,
+        divYield: 4.80,
+        isSim: true,
+        history: {
+          "1H": { labels: ["09:00", "10:00", "11:00", "13:30", "14:30", "15:30", "16:00"], data: [7280, 7310, 7350, 7380, 7400, 7430, 7450] },
+          "1M": { labels: ["Mg 1", "Mg 2", "Mg 3", "Mg 4"], data: [7100, 7220, 7340, 7450] },
+          "3M": { labels: ["Bulan 1", "Bulan 2", "Bulan 3"], data: [6850, 7150, 7450] },
+          "1Y": { labels: ["Q1", "Q2", "Q3", "Q4"], data: [6400, 6800, 7120, 7450] }
+        }
+      },
+      {
+        ticker: "BLG-SIM",
+        name: "Perum Bulog — Indeks Simulasi Ketahanan Pangan",
+        sector: "Logistik & Pangan (Simulasi)",
+        price: 3320,
+        divYield: 3.90,
+        isSim: true,
+        history: {
+          "1H": { labels: ["09:00", "10:00", "11:00", "13:30", "14:30", "15:30", "16:00"], data: [3380, 3370, 3360, 3350, 3340, 3330, 3320] },
+          "1M": { labels: ["Mg 1", "Mg 2", "Mg 3", "Mg 4"], data: [3450, 3400, 3360, 3320] },
+          "3M": { labels: ["Bulan 1", "Bulan 2", "Bulan 3"], data: [3520, 3410, 3320] },
+          "1Y": { labels: ["Q1", "Q2", "Q3", "Q4"], data: [3150, 3280, 3390, 3320] }
+        }
+      },
+      {
+        ticker: "ICBP",
+        name: "PT Indofood CBP Sukses Makmur Tbk",
+        sector: "Barang Konsumen",
+        price: 11400,
+        divYield: 2.35,
+        isSim: false,
+        history: {
+          "1H": { labels: ["09:00", "10:00", "11:00", "13:30", "14:30", "15:30", "16:00"], data: [11250, 11275, 11300, 11325, 11350, 11375, 11400] },
+          "1M": { labels: ["Mg 1", "Mg 2", "Mg 3", "Mg 4"], data: [11000, 11150, 11275, 11400] },
+          "3M": { labels: ["Bulan 1", "Bulan 2", "Bulan 3"], data: [10750, 11100, 11400] },
+          "1Y": { labels: ["Q1", "Q2", "Q3", "Q4"], data: [10200, 10650, 11050, 11400] }
+        }
+      }
+    ];
+
+    let currentTimeframe = "1H";
+    let currentFilter = "ALL";
+    let selectedTicker = "BBCA";
+    let curveChartInstance = null;
+    let barChartInstance = null;
+
+    function showToast(message) {
+      const container = document.getElementById("toast-container");
+      const toast = document.createElement("div");
+      toast.className = "bg-purple-800 text-white border border-purple-950 px-4 py-2.5 rounded-xl shadow-lg text-xs font-bold transition-all duration-300";
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = "0";
+        setTimeout(() => toast.remove(), 300);
+      }, 2400);
+    }
+
+    function formatIDR(num) {
+      return "Rp " + Math.round(num).toLocaleString("id-ID");
+    }
+
+    function getStockMetrics(stock) {
+      const series = stock.history[currentTimeframe].data;
+      const open = series[0];
+      const close = series[series.length - 1];
+      const diff = close - open;
+      const pct = open !== 0 ? (diff / open) * 100 : 0;
+      const high = Math.max(...series);
+      const low = Math.min(...series);
+      return { open, close, diff, pct, high, low };
+    }
+
+    function setTimeframe(tf) {
+      currentTimeframe = tf;
+      document.querySelectorAll(".tf-btn").forEach(btn => {
+        btn.className = "tf-btn px-3 py-1.5 rounded-lg text-xs font-bold transition text-purple-800 hover:bg-purple-100";
+      });
+      const activeBtn = document.getElementById("tf-" + tf);
+      if (activeBtn) activeBtn.className = "tf-btn px-3 py-1.5 rounded-lg text-xs font-bold transition tab-active";
+      document.querySelectorAll(".tf-label").forEach(el => { el.textContent = tf; });
+      refreshAll();
+    }
+
+    function setFilter(flt) {
+      currentFilter = flt;
+      document.querySelectorAll(".flt-btn").forEach(btn => {
+        btn.className = "flt-btn px-2.5 py-1 rounded-lg text-xs font-bold tab-inactive";
+      });
+      const activeFlt = document.getElementById("flt-" + flt);
+      if (activeFlt) activeFlt.className = "flt-btn px-2.5 py-1 rounded-lg text-xs font-bold tab-active";
+      renderStockList();
+    }
+
+    function selectStock(ticker) {
+      selectedTicker = ticker;
+      renderStockList();
+      renderStockDetail();
+      updateCalculator();
+    }
+
+    function updateSummaryCards() {
+      let upCount = 0;
+      let downCount = 0;
+      let topGainer = null;
+      let topLoser = null;
+
+      stocksData.forEach(s => {
+        const m = getStockMetrics(s);
+        if (m.diff >= 0) upCount++;
+        else downCount++;
+
+        if (!topGainer || m.pct > topGainer.pct) topGainer = { ticker: s.ticker, pct: m.pct };
+        if (!topLoser || m.pct < topLoser.pct) topLoser = { ticker: s.ticker, pct: m.pct };
+      });
+
+      document.getElementById("stat-up-count").textContent = `${upCount} Emiten`;
+      document.getElementById("stat-down-count").textContent = `${downCount} Emiten`;
+      if (topGainer) {
+        document.getElementById("stat-top-gainer").textContent = topGainer.ticker;
+        document.getElementById("stat-top-gainer-pct").textContent = `+${topGainer.pct.toFixed(2)}%`;
+      }
+      if (topLoser) {
+        document.getElementById("stat-top-loser").textContent = topLoser.ticker;
+        document.getElementById("stat-top-loser-pct").textContent = `${topLoser.pct.toFixed(2)}%`;
+      }
+    }
+
+    function renderStockList() {
+      const query = document.getElementById("search-input").value.toLowerCase().trim();
+      const container = document.getElementById("stock-list");
+      container.innerHTML = "";
+
+      const filtered = stocksData.filter(s => {
+        const m = getStockMetrics(s);
+        const matchQuery = s.ticker.toLowerCase().includes(query) ||
+                           s.name.toLowerCase().includes(query) ||
+                           s.sector.toLowerCase().includes(query);
+        if (!matchQuery) return false;
+        if (currentFilter === "UP") return m.diff >= 0;
+        if (currentFilter === "DOWN") return m.diff < 0;
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<p class="py-8 text-center text-sm text-slate-400">Emiten tidak ditemukan.</p>`;
+        return;
+      }
+
+      filtered.forEach(s => {
+        const m = getStockMetrics(s);
+        const isUp = m.diff >= 0;
+        const isSelected = s.ticker === selectedTicker;
+
+        const row = document.createElement("div");
+        row.onclick = () => selectStock(s.ticker);
+        row.className = `p-3.5 cursor-pointer transition hover:bg-purple-50/70 flex items-center justify-between gap-3 ${isSelected ? "stock-row-active" : ""}`;
+
+        row.innerHTML = `
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="font-extrabold text-sm text-slate-900">${s.ticker}</span>
+              ${s.isSim ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-purple-100 text-purple-800">Simulasi</span>` : ""}
+            </div>
+            <p class="text-xs text-slate-500 truncate mt-0.5">${s.name}</p>
+          </div>
+          <div class="text-right shrink-0">
+            <p class="text-sm font-extrabold text-slate-900">${formatIDR(m.close)}</p>
+            <span class="inline-block mt-0.5 text-xs font-bold px-2 py-0.5 rounded-md ${isUp ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}">
+              ${isUp ? "▲ +" : "▼ "}${m.pct.toFixed(2)}%
+            </span>
+          </div>
+        `;
+        container.appendChild(row);
+      });
+    }
+
+    function renderStockDetail() {
+      const stock = stocksData.find(s => s.ticker === selectedTicker) || stocksData[0];
+      const m = getStockMetrics(stock);
+      const isUp = m.diff >= 0;
+
+      document.getElementById("detail-ticker").textContent = stock.ticker;
+      document.getElementById("detail-badge").textContent = stock.sector;
+      document.getElementById("detail-name").textContent = stock.name;
+      document.getElementById("detail-price").textContent = formatIDR(m.close);
+
+      const changeEl = document.getElementById("detail-change");
+      changeEl.textContent = `${isUp ? "+" : ""}${formatIDR(m.diff)} (${isUp ? "+" : ""}${m.pct.toFixed(2)}%)`;
+      changeEl.className = `text-sm font-bold mt-0.5 ${isUp ? "text-emerald-600" : "text-rose-600"}`;
+
+      document.getElementById("metric-open").textContent = formatIDR(m.open);
+      document.getElementById("metric-high").textContent = formatIDR(m.high);
+      document.getElementById("metric-low").textContent = formatIDR(m.low);
+      document.getElementById("metric-div").textContent = `${stock.divYield.toFixed(2)}%`;
+
+      const canvas = document.getElementById("priceCurveChart");
+      if (!canvas || typeof Chart === "undefined") return;
+      const ctx = canvas.getContext("2d");
+      if (curveChartInstance) curveChartInstance.destroy();
+
+      const strokeColor = isUp ? "#059669" : "#E11D48";
+      const fillGradient = ctx.createLinearGradient(0, 0, 0, 260);
+      fillGradient.addColorStop(0, isUp ? "rgba(16, 185, 129, 0.22)" : "rgba(225, 29, 72, 0.20)");
+      fillGradient.addColorStop(1, "rgba(255, 255, 255, 0.0)");
+
+      curveChartInstance = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: stock.history[currentTimeframe].labels,
+          datasets: [{
+            label: `Harga ${stock.ticker} (Rp)`,
+            data: stock.history[currentTimeframe].data,
+            borderColor: strokeColor,
+            backgroundColor: fillGradient,
+            borderWidth: 3,
+            tension: 0.38,
+            fill: true,
+            pointBackgroundColor: "#FFFFFF",
+            pointBorderColor: strokeColor,
+            pointBorderWidth: 2.5,
+            pointRadius: 4,
+            pointHoverRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: "#1E1B4B",
+              padding: 10,
+              callbacks: {
+                label: (context) => `Harga: ${formatIDR(context.parsed.y)}`
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: { color: "#64748B", font: { size: 11, weight: "600" } }
+            },
+            y: {
+              grid: { color: "#F3E8FF" },
+              ticks: {
+                color: "#64748B",
+                font: { size: 11, weight: "600" },
+                callback: (val) => "Rp " + Number(val).toLocaleString("id-ID")
+              }
+            }
+          }
+        }
+      });
+    }
+
+    function renderComparisonChart() {
+      const canvas = document.getElementById("comparisonBarChart");
+      if (!canvas || typeof Chart === "undefined") return;
+      const ctx = canvas.getContext("2d");
+      if (barChartInstance) barChartInstance.destroy();
+
+      const labels = stocksData.map(s => s.ticker);
+      const values = stocksData.map(s => Number(getStockMetrics(s).pct.toFixed(2)));
+      const colors = values.map(v => v >= 0 ? "#10B981" : "#F43F5E");
+
+      barChartInstance = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [{
+            label: "Perubahan (%)",
+            data: values,
+            backgroundColor: colors,
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (context) => `Perubahan: ${context.parsed.y >= 0 ? "+" : ""}${context.parsed.y}%`
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: { color: "#334155", font: { size: 11, weight: "700" } }
+            },
+            y: {
+              grid: { color: "#F3E8FF" },
+              ticks: {
+                color: "#64748B",
+                font: { size: 11 },
+                callback: (val) => `${val}%`
+              }
+            }
+          }
+        }
+      });
+    }
+
+    function updateCalculator() {
+      const stock = stocksData.find(s => s.ticker === selectedTicker) || stocksData[0];
+      const lots = Math.max(1, parseInt(document.getElementById("input-lots").value, 10) || 1);
+      const targetPct = parseFloat(document.getElementById("input-target-pct").value) || 0;
+
+      const capital = stock.price * 100 * lots;
+      const gain = capital * (targetPct / 100);
+      const dividend = capital * (stock.divYield / 100);
+
+      document.getElementById("calc-ticker-label").textContent = stock.ticker;
+      document.getElementById("calc-capital").textContent = formatIDR(capital);
+      document.getElementById("calc-gain").textContent = `${gain >= 0 ? "+" : ""}${formatIDR(gain)}`;
+      document.getElementById("calc-dividend").textContent = formatIDR(dividend);
+    }
+
+    function addToWatchlist() {
+      const stock = stocksData.find(s => s.ticker === selectedTicker) || stocksData[0];
+      const lots = Math.max(1, parseInt(document.getElementById("input-lots").value, 10) || 1);
+      const capital = stock.price * 100 * lots;
+
+      try {
+        const list = JSON.parse(localStorage.getItem("investaid_watchlist") || "[]");
+        list.unshift({
+          id: Date.now(),
+          ticker: stock.ticker,
+          lots,
+          price: stock.price,
+          capital
+        });
+        localStorage.setItem("investaid_watchlist", JSON.stringify(list));
+        renderWatchlist();
+        showToast(`${lots} Lot ${stock.ticker} disimpan ke Watchlist Simulasi.`);
+      } catch (err) {
+        showToast("Gagal menyimpan ke penyimpanan lokal browser.");
+      }
+    }
+
+    function removeWatchlistItem(id) {
+      try {
+        const list = JSON.parse(localStorage.getItem("investaid_watchlist") || "[]").filter(item => item.id !== id);
+        localStorage.setItem("investaid_watchlist", JSON.stringify(list));
+        renderWatchlist();
+        showToast("Item dihapus dari watchlist.");
+      } catch (err) {
+        showToast("Gagal menghapus item watchlist.");
+      }
+    }
+
+    function clearWatchlist() {
+      try {
+        localStorage.removeItem("investaid_watchlist");
+        renderWatchlist();
+        showToast("Semua item watchlist dikosongkan.");
+      } catch (err) {
+        showToast("Gagal mengosongkan watchlist.");
+      }
+    }
+
+    function renderWatchlist() {
+      let list = [];
+      try {
+        list = JSON.parse(localStorage.getItem("investaid_watchlist") || "[]");
+      } catch (err) {
+        list = [];
+      }
+      const section = document.getElementById("watchlist-section");
+      const container = document.getElementById("watchlist-items");
+
+      if (list.length === 0) {
+        section.classList.add("hidden");
+        return;
+      }
+
+      section.classList.remove("hidden");
+      container.innerHTML = list.map(item => `
+        <div class="flex items-center justify-between bg-white border border-purple-100 rounded-xl px-3.5 py-2.5 text-xs">
+          <div>
+            <span class="font-extrabold text-purple-900">${item.ticker}</span>
+            <span class="text-slate-500 ml-2">${item.lots} Lot @ ${formatIDR(item.price)}</span>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="font-bold text-slate-900">${formatIDR(item.capital)}</span>
+            <button type="button" onclick="removeWatchlistItem(${item.id})" class="text-rose-500 hover:text-rose-700 font-bold" aria-label="Hapus ${item.ticker}">✕</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function refreshAll() {
+      updateSummaryCards();
+      renderStockList();
+      renderStockDetail();
+      renderComparisonChart();
+      updateCalculator();
+      renderWatchlist();
+    }
+
+    // Inisialisasi awal
+    window.addEventListener("DOMContentLoaded", refreshAll);
+  </script>
+</body>
+</html>
